@@ -10,6 +10,7 @@ interface Anuncio {
   id: string;
   item_id_meli: string;
   titulo_anuncio: string;
+  foto_url: string | null;
   sku_marketplace: string | null;
   variacoes_marketplace: Variacao[];
   anuncio_skus: Vinculo[];
@@ -38,6 +39,8 @@ export class VinculosComponent implements OnInit {
   readonly filtro = signal('');
   readonly somentePendentes = signal(true);
   readonly chaveEmEdicao = signal('');
+  readonly modo = signal<'A' | 'B'>('A');
+  readonly confirmarCriacao = signal(false);
   readonly buscaProduto = signal('');
   readonly produtoSelecionado = signal('');
   readonly carregando = signal(false);
@@ -120,7 +123,7 @@ export class VinculosComponent implements OnInit {
       const anuncios: Anuncio[] = [];
       for (let inicio = 0; ; inicio += 500) {
         const { data, error } = await this.supabase.from('meli_anuncios')
-          .select('id,item_id_meli,titulo_anuncio,sku_marketplace,variacoes_marketplace,anuncio_skus(id,variacao_id_meli,produto_interno_id)')
+          .select('id,item_id_meli,titulo_anuncio,foto_url,sku_marketplace,variacoes_marketplace,anuncio_skus(id,variacao_id_meli,produto_interno_id)')
           .eq('conta_id', id).order('titulo_anuncio').order('id')
           .range(inicio, inicio + 499).returns<Anuncio[]>();
         if (error) throw error;
@@ -139,8 +142,39 @@ export class VinculosComponent implements OnInit {
     this.erro.set('');
     this.sucesso.set('');
     this.chaveEmEdicao.set(linha.chave);
+    this.modo.set('A');
+    this.confirmarCriacao.set(false);
     this.buscaProduto.set('');
     this.produtoSelecionado.set(linha.vinculos[0]?.produto_interno_id ?? '');
+  }
+
+  correspondencias(linha: Linha): Produto[] {
+    const sku = linha.sku?.trim().toLowerCase();
+    return sku ? this.produtos().filter(p => p.sku_interno.trim().toLowerCase() === sku) : [];
+  }
+
+  async usarSku(linha: Linha): Promise<void> {
+    const sku = linha.sku?.trim();
+    const matches = this.correspondencias(linha);
+    if (!sku || matches.length > 1 || (!matches.length && !this.confirmarCriacao()) || this.salvando() || linha.vinculos.length > 1) return;
+    this.salvando.set(true);
+    this.erro.set('');
+    this.sucesso.set('');
+    try {
+      const anterior = linha.vinculos[0];
+      const { error } = await this.supabase.rpc('usar_sku_anuncio_meli', {
+        p_anuncio_id: linha.anuncio.id, p_variacao_id: linha.variacao?.id ?? null,
+        p_sku_esperado: sku, p_vinculo_esperado: anterior?.id ?? null,
+        p_produto_esperado: anterior?.produto_interno_id ?? null,
+        p_permitir_criar: this.confirmarCriacao(),
+      });
+      if (error) throw error;
+      this.produtos.set(await this.lerProdutos());
+      await this.selecionarConta(this.conta());
+      this.sucesso.set('SKU do anúncio vinculado.');
+    } catch (erro) {
+      this.erro.set((erro as { message?: string })?.message || 'Falha ao vincular SKU.');
+    } finally { this.salvando.set(false); }
   }
 
   async salvar(linha: Linha): Promise<void> {

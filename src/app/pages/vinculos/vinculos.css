@@ -21,3 +21,12 @@ button:disabled { opacity: .55; cursor: default; }
 .erro { background: #fef2f2; color: #922525; }
 .sucesso { background: #ecfdf3; color: #195b33; }
 @media (max-width: 650px) { .painel { padding: .7rem; } .linha { grid-template-columns: 1fr; } }
+
+.identidade { display:flex; align-items:flex-start; gap:1rem; min-width:0; }
+.identidade img { width:76px; height:76px; object-fit:contain; border:1px solid #e2e8f0; border-radius:.6rem; background:white; flex-shrink:0; }
+.modos { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.5rem; width:100%; }
+.modo { display:grid; gap:.35rem; text-align:left; background:white; color:#334155; border:1px solid #cbd5e1; padding:.8rem; overflow-wrap:anywhere; }
+.modo span { font-size:.78rem; font-weight:400; }
+.modo.ativo { background:#eff6ff; border:2px solid #2259aa; color:#174788; }
+.linha { padding:1.1rem; }
+@media(max-width:480px){ .modos{grid-template-columns:1fr;} }
