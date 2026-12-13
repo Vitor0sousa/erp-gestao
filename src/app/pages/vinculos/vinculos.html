@@ -17,6 +17,7 @@
       <input type="search" [ngModel]="filtro()" (ngModelChange)="filtro.set($event)" placeholder="Nome, código ou SKU do anúncio">
     </label>
     <label class="opcao"><input type="checkbox" [ngModel]="somentePendentes()" (ngModelChange)="somentePendentes.set($event)"> Somente pendentes</label>
+    <label class="opcao"><input type="checkbox" [ngModel]="somenteAtivos()" (ngModelChange)="somenteAtivos.set($event)" [disabled]="salvando()"> Somente ativos</label>
   </div>
 
   @if (erro()) { <p class="erro" role="alert">{{ erro() }}</p> }
