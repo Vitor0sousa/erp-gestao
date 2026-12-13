@@ -179,47 +179,29 @@ serve(async (req) => {
         const skuMeli = skuAttr ? skuAttr.value_name : null
 
         if (skuMeli) {
-          let { data: produtoFisico } = await supabase
-            .from('produtos_internos')
-            .select('id')
-            .eq('sku_interno', skuMeli)
-            .single()
-
+          let { data: produtoFisico, error: lookupError } = await supabase
+            .from('produtos_internos').select('id').eq('sku_interno', skuMeli).maybeSingle()
+          if (lookupError) throw new Error('sku_lookup_failed')
           if (!produtoFisico) {
-            const { data: novoProduto } = await supabase
-              .from('produtos_internos')
-              .insert({
-                sku_interno:   skuMeli,
-                nome_produto:  item.title,
-                tipo:          'SIMPLES',
-                estoque_fisico: item.available_quantity || 0
-              })
-              .select('id')
-              .single()
-
-            produtoFisico = novoProduto
+            const created = await supabase.from('produtos_internos').upsert({
+              sku_interno: skuMeli, nome_produto: item.title, tipo: 'SIMPLES',
+              estoque_fisico: item.available_quantity || 0
+            }, { onConflict: 'sku_interno', ignoreDuplicates: true }).select('id').maybeSingle()
+            if (created.error) throw new Error('produto_create_failed')
+            produtoFisico = created.data
             if (produtoFisico) produtosCriados++
-          }
-
-          if (produtoFisico) {
-            const { data: linkExistente } = await supabase
-              .from('anuncio_skus')
-              .select('id')
-              .eq('anuncio_id', anuncio.id)
-              .is('variacao_id_meli', null)
-              .single()
-
-            if (!linkExistente) {
-              await supabase
-                .from('anuncio_skus')
-                .insert({
-                  anuncio_id:         anuncio.id,
-                  variacao_id_meli:   null,
-                  produto_interno_id: produtoFisico.id
-                })
-              linksCriados++
+            else {
+              const existing = await supabase.from('produtos_internos').select('id').eq('sku_interno', skuMeli).single()
+              if (existing.error || !existing.data) throw new Error('produto_lookup_after_create_failed')
+              produtoFisico = existing.data
             }
           }
+          const { data: inserted, error: linkError } = await supabase.from('anuncio_skus')
+            .upsert({ anuncio_id: anuncio.id, variacao_id_meli: null, produto_interno_id: produtoFisico.id },
+              { onConflict: 'anuncio_id,variacao_id_meli', ignoreDuplicates: true })
+            .select('id').maybeSingle()
+          if (linkError) throw new Error('link_insert_failed')
+          if (inserted) linksCriados++
         }
       }
     }
