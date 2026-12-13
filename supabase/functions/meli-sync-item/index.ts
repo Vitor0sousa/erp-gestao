@@ -88,19 +88,18 @@ serve(async (req) => {
       }
     }
 
+    const { data: inserted, error: insertError } = await supabase.from("anuncio_skus")
+      .upsert({ anuncio_id: anuncio.id, variacao_id_meli: null, produto_interno_id: produto.id },
+        { onConflict: "anuncio_id,variacao_id_meli", ignoreDuplicates: true })
+      .select("id").maybeSingle();
+    if (insertError) throw new Error("link_insert_failed");
     const { data: link, error: linkError } = await supabase.from("anuncio_skus")
-      .select("id,produto_interno_id").eq("anuncio_id", anuncio.id).is("variacao_id_meli", null).maybeSingle();
-    if (linkError) throw new Error("link_lookup_failed");
-    if (!link) {
-      const { error: insertError } = await supabase.from("anuncio_skus").insert({
-        anuncio_id: anuncio.id, variacao_id_meli: null, produto_interno_id: produto.id
-      });
-      if (insertError) throw new Error("link_insert_failed");
-    }
+      .select("id,produto_interno_id").eq("anuncio_id", anuncio.id).is("variacao_id_meli", null).single();
+    if (linkError || !link) throw new Error("link_lookup_failed");
     // Não usa PUT no Mercado Livre: esta função apenas importa para o ERP.
     return Response.json({
       ok: true, item_id: item.id, anuncio_salvo: true, sku,
-      produto_criado: produtoCriado, vinculo_criado: !link,
+      produto_criado: produtoCriado, vinculo_criado: !!inserted,
       status: link && link.produto_interno_id !== produto.id ? "vinculo_existente_diferente" : "sincronizado"
     });
   } catch (error) {
