@@ -47,16 +47,26 @@
               </div>
               @if (modo() === 'A') {
               <label>Buscar produto interno
-                <input type="search" [ngModel]="buscaProduto()" (ngModelChange)="buscaProduto.set($event)" placeholder="Nome ou SKU interno">
+                <input type="search" [ngModel]="buscaProduto()" (ngModelChange)="buscaProduto.set($event); produtoSelecionado.set('')" placeholder="Nome ou SKU interno" [disabled]="salvando()">
               </label>
-              <label>Produto interno
-                <select [ngModel]="produtoSelecionado()" (ngModelChange)="produtoSelecionado.set($event)" [disabled]="salvando()">
-                  <option value="">Selecione o produto</option>
+              @if (produtosPorId().get(produtoSelecionado()); as selecionado) {
+                <div class="modo ativo" style="width:100%; box-sizing:border-box; border-radius:.5rem;">
+                  <strong>{{ selecionado.nome_produto }}</strong>
+                  <span>{{ selecionado.sku_interno }}{{ selecionado.tipo === 'KIT' ? ' · Kit' : '' }}</span>
+                  <button type="button" class="secundario" (click)="produtoSelecionado.set(''); buscaProduto.set('')" [disabled]="salvando()">Trocar produto</button>
+                </div>
+              } @else if (buscaProduto().trim()) {
+                <div role="group" aria-label="Resultados da pesquisa" style="display:grid; gap:.35rem; width:100%; max-height:16rem; overflow-y:auto;">
                   @for (produto of opcoesProduto(); track produto.id) {
-                    <option [value]="produto.id">{{ produto.sku_interno }} · {{ produto.nome_produto }}{{ produto.tipo === 'KIT' ? ' (kit)' : '' }}</option>
+                    <button type="button" class="modo" (click)="produtoSelecionado.set(produto.id)" [disabled]="salvando()">
+                      <strong>{{ produto.nome_produto }}</strong>
+                      <span>{{ produto.sku_interno }}{{ produto.tipo === 'KIT' ? ' · Kit' : '' }}</span>
+                    </button>
+                  } @empty {
+                    <p role="status">Nenhum produto encontrado.</p>
                   }
-                </select>
-              </label>
+                </div>
+              }
               <div class="botoes">
                 <button class="secundario" type="button" (click)="chaveEmEdicao.set('')" [disabled]="salvando()">Cancelar</button>
                 <button type="button" (click)="salvar(linha)" [disabled]="salvando() || !produtoSelecionado()">Salvar vínculo</button>
