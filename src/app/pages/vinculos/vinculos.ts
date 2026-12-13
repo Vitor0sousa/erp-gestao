@@ -11,6 +11,7 @@ interface Anuncio {
   item_id_meli: string;
   titulo_anuncio: string;
   foto_url: string | null;
+  status: string | null;
   sku_marketplace: string | null;
   variacoes_marketplace: Variacao[];
   anuncio_skus: Vinculo[];
@@ -38,6 +39,7 @@ export class VinculosComponent implements OnInit {
   readonly produtos = signal<Produto[]>([]);
   readonly filtro = signal('');
   readonly somentePendentes = signal(true);
+  readonly somenteAtivos = signal(false);
   readonly chaveEmEdicao = signal('');
   readonly modo = signal<'A' | 'B'>('A');
   readonly confirmarCriacao = signal(false);
@@ -64,10 +66,11 @@ export class VinculosComponent implements OnInit {
       vinculos: anuncio.anuncio_skus.filter(vinculo => vinculo.variacao_id_meli === (variacao?.id ?? null)),
     }));
   }));
-  readonly pendentes = computed(() => this.linhas().filter(linha => linha.vinculos.length !== 1).length);
+  readonly pendentes = computed(() => this.linhas().filter(linha => (!this.somenteAtivos() || linha.anuncio.status === 'active') && linha.vinculos.length !== 1).length);
   readonly linhasVisiveis = computed(() => {
     const termo = this.filtro().trim().toLocaleLowerCase('pt-BR');
     return this.linhas().filter(linha => (!this.somentePendentes() || linha.vinculos.length !== 1)
+      && (!this.somenteAtivos() || linha.anuncio.status === 'active')
       && [linha.anuncio.titulo_anuncio, linha.anuncio.item_id_meli, linha.sku, linha.variacao?.nome]
         .some(texto => texto?.toLocaleLowerCase('pt-BR').includes(termo)));
   });
@@ -123,7 +126,7 @@ export class VinculosComponent implements OnInit {
       const anuncios: Anuncio[] = [];
       for (let inicio = 0; ; inicio += 500) {
         const { data, error } = await this.supabase.from('meli_anuncios')
-          .select('id,item_id_meli,titulo_anuncio,foto_url,sku_marketplace,variacoes_marketplace,anuncio_skus(id,variacao_id_meli,produto_interno_id)')
+          .select('id,item_id_meli,titulo_anuncio,foto_url,status,sku_marketplace,variacoes_marketplace,anuncio_skus(id,variacao_id_meli,produto_interno_id)')
           .eq('conta_id', id).order('titulo_anuncio').order('id')
           .range(inicio, inicio + 499).returns<Anuncio[]>();
         if (error) throw error;
