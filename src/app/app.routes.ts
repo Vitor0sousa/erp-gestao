@@ -20,6 +20,10 @@ export const routes: Routes = [
     canActivateChild: [authGuard],
     children: [
       { path: 'dashboard', component: DashboardComponent },
+      {
+        path: 'estoque-em-massa',
+        loadComponent: () => import('./pages/estoque-em-massa/estoque-em-massa').then(m => m.EstoqueEmMassaComponent),
+      },
       { path: 'anuncios',  component: AnunciosComponent  },
       {path: 'assitente', component:AssistenteIaComponent},
       { path: 'financeiro', component: DashboardFinanceiroComponent },
