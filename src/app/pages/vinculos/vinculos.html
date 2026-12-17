@@ -1,0 +1,102 @@
+<section class="painel">
+  <header>
+    <h1>Vínculos do Mercado Livre</h1>
+    <p>Associe cada anúncio ou variação ao produto que controla seu estoque no ERP.</p>
+  </header>
+
+  <div class="filtros">
+    <label>Loja
+      <select [ngModel]="conta()" (ngModelChange)="selecionarConta($event)" [disabled]="carregando() || salvando()">
+        <option value="">Selecione a loja</option>
+        @for (loja of contas(); track loja.id) {
+          <option [value]="loja.id">{{ loja.nome_conta }} ({{ loja.seller_id_meli }})</option>
+        }
+      </select>
+    </label>
+    <label>Buscar anúncio
+      <input type="search" [ngModel]="filtro()" (ngModelChange)="filtro.set($event)" placeholder="Nome, código ou SKU do anúncio">
+    </label>
+    <label class="opcao"><input type="checkbox" [ngModel]="somentePendentes()" (ngModelChange)="somentePendentes.set($event)"> Somente pendentes</label>
+    <label class="opcao"><input type="checkbox" [ngModel]="somenteAtivos()" (ngModelChange)="somenteAtivos.set($event)" [disabled]="salvando()"> Somente ativos</label>
+  </div>
+
+  @if (erro()) { <p class="erro" role="alert">{{ erro() }}</p> }
+  @if (sucesso()) { <p class="sucesso" role="status">{{ sucesso() }}</p> }
+
+  @if (carregando()) {
+    <p role="status">Carregando vínculos…</p>
+  } @else if (conta()) {
+    <p class="contagem">{{ pendentes() }} vínculos pendentes</p>
+    <div class="resultados">
+      @for (linha of linhasVisiveis(); track linha.chave) {
+        <article class="linha">
+          <div class="identidade">
+            @if (linha.anuncio.foto_url) { <img [src]="linha.anuncio.foto_url" alt="" loading="lazy"> }
+            <div>
+            <h2>{{ linha.anuncio.titulo_anuncio }}</h2>
+            <p>{{ linha.anuncio.item_id_meli }} @if (linha.variacao; as variacao) { · {{ variacao.nome || 'Variação ' + variacao.id }} }</p>
+            <p>SKU do anúncio: <strong>{{ linha.sku || 'Não informado' }}</strong></p>
+            </div>
+          </div>
+          <div class="acao">
+            @if (linha.vinculos.length > 1) {
+              <p>Vínculos múltiplos. Requer revisão manual.</p>
+            } @else if (chaveEmEdicao() === linha.chave) {
+              <div class="modos">
+                <button type="button" class="modo" [class.ativo]="modo() === 'A'" [attr.aria-pressed]="modo() === 'A'" (click)="modo.set('A')" [disabled]="salvando()"><strong>A · Vincular existente</strong><span>Escolha um produto do ERP</span></button>
+                <button type="button" class="modo" [class.ativo]="modo() === 'B'" [attr.aria-pressed]="modo() === 'B'" (click)="modo.set('B')" [disabled]="salvando() || !linha.sku?.trim()"><strong>B · Usar SKU do anúncio</strong><span>{{ linha.sku || 'SKU não informado' }}</span></button>
+              </div>
+              @if (modo() === 'A') {
+              <label>Buscar produto interno
+                <input type="search" [ngModel]="buscaProduto()" (ngModelChange)="buscaProduto.set($event); produtoSelecionado.set('')" placeholder="Nome ou SKU interno" [disabled]="salvando()">
+              </label>
+              @if (produtosPorId().get(produtoSelecionado()); as selecionado) {
+                <div class="modo ativo" style="width:100%; box-sizing:border-box; border-radius:.5rem;">
+                  <strong>{{ selecionado.nome_produto }}</strong>
+                  <span>{{ selecionado.sku_interno }}{{ selecionado.tipo === 'KIT' ? ' · Kit' : '' }}</span>
+                  <button type="button" class="secundario" (click)="produtoSelecionado.set(''); buscaProduto.set('')" [disabled]="salvando()">Trocar produto</button>
+                </div>
+              } @else if (buscaProduto().trim()) {
+                <div role="group" aria-label="Resultados da pesquisa" style="display:grid; gap:.35rem; width:100%; max-height:16rem; overflow-y:auto;">
+                  @for (produto of opcoesProduto(); track produto.id) {
+                    <button type="button" class="modo" (click)="produtoSelecionado.set(produto.id)" [disabled]="salvando()">
+                      <strong>{{ produto.nome_produto }}</strong>
+                      <span>{{ produto.sku_interno }}{{ produto.tipo === 'KIT' ? ' · Kit' : '' }}</span>
+                    </button>
+                  } @empty {
+                    <p role="status">Nenhum produto encontrado.</p>
+                  }
+                </div>
+              }
+              <div class="botoes">
+                <button class="secundario" type="button" (click)="chaveEmEdicao.set('')" [disabled]="salvando()">Cancelar</button>
+                <button type="button" (click)="salvar(linha)" [disabled]="salvando() || !produtoSelecionado()">Salvar vínculo</button>
+              </div>
+              } @else {
+                @if (correspondencias(linha).length > 1) {
+                  <p class="erro">Mais de um produto corresponde ao SKU. Use a opção A.</p>
+                } @else if (correspondencias(linha).length === 1) {
+                  <p>Produto encontrado: <strong>{{ correspondencias(linha)[0].nome_produto }}</strong>. O estoque existente será preservado.</p>
+                } @else {
+                  <p>Será criado um produto simples com o SKU <strong>{{ linha.sku }}</strong>, estoque e custo iniciais zero. Cadastre a composição separadamente se for um kit.</p>
+                  <label class="opcao"><input type="checkbox" [ngModel]="confirmarCriacao()" (ngModelChange)="confirmarCriacao.set($event)" [disabled]="salvando()"> Confirmo a criação de um produto simples</label>
+                }
+                <div class="botoes">
+                  <button class="secundario" type="button" (click)="chaveEmEdicao.set('')" [disabled]="salvando()">Cancelar</button>
+                  <button type="button" (click)="usarSku(linha)" [disabled]="salvando() || correspondencias(linha).length > 1 || (!correspondencias(linha).length && !confirmarCriacao())">{{ correspondencias(linha).length ? 'Vincular SKU' : 'Cadastrar e vincular' }}</button>
+                </div>
+              }
+            } @else {
+              @if (linha.vinculos[0]; as vinculo) {
+                <p>SKU interno: {{ produtosPorId().get(vinculo.produto_interno_id)?.sku_interno || 'Produto vinculado' }}</p>
+              }
+              <button type="button" (click)="editar(linha)" [disabled]="salvando()">{{ linha.vinculos.length ? 'Corrigir vínculo' : 'Vincular produto' }}</button>
+            }
+          </div>
+        </article>
+      } @empty {
+        <p>{{ anuncios().length ? 'Nenhum vínculo corresponde aos filtros.' : 'Esta loja ainda não tem anúncios importados.' }}</p>
+      }
+    </div>
+  }
+</section>
