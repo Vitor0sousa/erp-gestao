@@ -184,7 +184,11 @@ export class EstoqueEmMassaComponent implements OnInit {
           falhas.push(item.id);
         }
       }
-      this.alteracoes.update(lista => lista.filter(item => !concluidos.has(item.produto.id)));
+      // Nunca manter tentativas ambíguas prontas para um segundo clique:
+      // um erro de rede pode ter ocorrido depois da gravação no servidor.
+      // Para tentar novamente, o operador precisa conferir o estoque atualizado
+      // e selecionar os produtos explicitamente outra vez.
+      this.alteracoes.set([]);
       if (concluidos.size) {
         this.sucesso.set(`${concluidos.size} produto(s) confirmado(s) no estoque.`);
       }
