@@ -25,8 +25,17 @@ export const routes: Routes = [
         loadComponent: () => import('./pages/estoque-em-massa/estoque-em-massa').then(m => m.EstoqueEmMassaComponent),
       },
       { path: 'anuncios',  component: AnunciosComponent  },
+      {
+        path: 'vinculos',
+        loadComponent: () => import('./pages/vinculos/vinculos').then(module => module.VinculosComponent),
+      },
       {path: 'assitente', component:AssistenteIaComponent},
       { path: 'financeiro', component: DashboardFinanceiroComponent },
+      {
+        path: 'integracoes',
+        loadComponent: () => import('./pages/integracoes/integracoes')
+          .then(module => module.IntegracoesComponent),
+      },
       { path: 'calculadora', component: CalculadoraPrecosComponent }
 
     ]
