@@ -1,0 +1,142 @@
+<div class="estoque-page">
+  <header class="page-header">
+    <div>
+      <p class="eyebrow">Gestão de estoque</p>
+      <h1>Atualização em massa</h1>
+      <p class="subtitle">Registre o recebimento de mercadorias sem editar um produto por vez.</p>
+    </div>
+    <button type="button" class="btn-outline" (click)="carregarProdutos()" [disabled]="carregando() || salvando()">
+      Atualizar lista
+    </button>
+  </header>
+
+  @if (erro()) { <p role="alert" class="message error">{{ erro() }}</p> }
+  @if (sucesso()) { <p role="status" class="message success">{{ sucesso() }}</p> }
+  @if (aviso()) { <p role="alert" class="message warning">{{ aviso() }}</p> }
+
+  <section class="instructions" aria-labelledby="modo-titulo">
+    <div class="heading-row">
+      <div>
+        <h2 id="modo-titulo">Como deseja atualizar?</h2>
+        <p>Selecione o modo antes de digitar as quantidades.</p>
+      </div>
+      <div class="mode-switch" role="group" aria-label="Tipo de atualização">
+        <button type="button" [class.active]="modo() === 'entrada'" [attr.aria-pressed]="modo() === 'entrada'"
+          (click)="mudarModo('entrada')" [disabled]="salvando()">Entrada (+)</button>
+        <button type="button" [class.active]="modo() === 'definir'" [attr.aria-pressed]="modo() === 'definir'"
+          (click)="mudarModo('definir')" [disabled]="salvando()">Definir estoque</button>
+      </div>
+    </div>
+    <p class="hint">
+      @if (modo() === 'entrada') {
+        Informe o que chegou. Ex.: 10 unidades em estoque + 5 recebidas = 15 unidades.
+      } @else {
+        Informe o total físico conferido. Ex.: 10 unidades em estoque → novo total de 12 unidades.
+      }
+      Produtos do tipo KIT são calculados a partir dos componentes e não podem ser alterados diretamente.
+    </p>
+  </section>
+
+  <div class="columns">
+    <section class="panel" aria-labelledby="selecionar-titulo">
+      <div class="panel-heading">
+        <div>
+          <h2 id="selecionar-titulo">1. Escolher produtos</h2>
+          <p>Busque pelo nome ou SKU e adicione à lista.</p>
+        </div>
+      </div>
+      <label class="search-label" for="busca-estoque">Buscar produto</label>
+      <input id="busca-estoque" type="search" class="search-input" placeholder="Ex.: Cauter 500g ou SKU"
+        [ngModel]="busca()" (ngModelChange)="busca.set($event)" [disabled]="salvando()"/>
+      @if (carregando()) {
+        <p class="empty">Carregando produtos...</p>
+      } @else if (produtosFiltrados().length === 0) {
+        <p class="empty">Nenhum produto disponível para esta busca.</p>
+      } @else {
+        <div class="catalogue" role="list">
+          @for (produto of produtosFiltrados(); track produto.id) {
+            <div class="catalogue-item" role="listitem">
+              <div class="product-icon">
+                @if (produto.foto_url) {
+                  <img [src]="produto.foto_url" [alt]="produto.nome_produto"/>
+                } @else { <span aria-hidden="true">📦</span> }
+              </div>
+              <div class="product-info">
+                <strong>{{ produto.nome_produto }}</strong>
+                <span>{{ produto.sku_interno }} · Atual: {{ produto.estoque_fisico }}</span>
+              </div>
+              <button type="button" class="btn-add" (click)="selecionar(produto)" [disabled]="salvando()"
+                [attr.aria-label]="'Adicionar ' + produto.nome_produto">Adicionar</button>
+            </div>
+          }
+        </div>
+        @if (produtosFiltrados().length === 80) {
+          <p class="hint">Exibindo os primeiros 80 resultados. Refine a busca para encontrar outros produtos.</p>
+        }
+      }
+    </section>
+
+    <section class="panel" aria-labelledby="conferencia-titulo">
+      <div class="panel-heading">
+        <div>
+          <h2 id="conferencia-titulo">2. Conferir alterações</h2>
+          <p>{{ totalItens() }} produto(s) selecionado(s)</p>
+        </div>
+        <button type="button" class="btn-clear" (click)="limpar()" [disabled]="salvando() || !totalItens()">Limpar</button>
+      </div>
+
+      @if (!totalItens()) {
+        <p class="empty">Adicione produtos ao lado para informar as quantidades recebidas.</p>
+      } @else {
+        <div class="review-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Produto</th>
+                <th scope="col">Atual</th>
+                <th scope="col">{{ modo() === 'entrada' ? 'Chegou' : 'Novo total' }}</th>
+                <th scope="col">Final</th>
+                <th scope="col"><span class="sr-only">Remover</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (item of alteracoes(); track item.produto.id) {
+                <tr>
+                  <td class="product-cell">
+                    <strong>{{ item.produto.nome_produto }}</strong>
+                    <small>{{ item.produto.sku_interno }}</small>
+                  </td>
+                  <td>{{ item.produto.estoque_fisico }}</td>
+                  <td>
+                    <input type="number" min="0" step="1" inputmode="numeric" class="quantity-input"
+                      [value]="quantidadeValida(item.quantidade) ? item.quantidade : ''"
+                      (input)="alterarQuantidade(item.produto.id, $any($event.target).value)"
+                      [disabled]="salvando()"
+                      [attr.aria-label]="'Quantidade de ' + item.produto.nome_produto"/>
+                  </td>
+                  <td [class.invalid]="!quantidadeValida(item.quantidade) || estoqueFinal(item) < 0">
+                    {{ quantidadeValida(item.quantidade) ? estoqueFinal(item) : 'Inválido' }}
+                  </td>
+                  <td><button type="button" class="btn-remove" (click)="remover(item.produto.id)" [disabled]="salvando()"
+                    [attr.aria-label]="'Remover ' + item.produto.nome_produto">×</button></td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        <div class="summary">
+          <div>
+            <span>Produtos</span><strong>{{ totalItens() }}</strong>
+          </div>
+          <div>
+            <span>Variação total</span><strong>{{ totalUnidades() | number:'1.0-0' }}</strong>
+          </div>
+        </div>
+        <p class="hint">A confirmação salva cada produto com verificação do estoque anterior. Se algum falhar, os já confirmados não serão desfeitos.</p>
+        <button type="button" class="btn-save" (click)="salvar()" [disabled]="salvando() || carregando() || !alteracoesValidas()">
+          {{ salvando() ? 'Salvando alterações...' : 'Confirmar atualização de estoque' }}
+        </button>
+      }
+    </section>
+  </div>
+</div>

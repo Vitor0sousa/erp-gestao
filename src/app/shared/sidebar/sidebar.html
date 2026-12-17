@@ -37,6 +37,17 @@
    
    
    
+    <a routerLink="/estoque-em-massa" routerLinkActive="active" class="nav-item"
+      [title]="recolhido() ? 'Estoque em massa' : ''" aria-label="Estoque em massa">
+      <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+          d="M4 4h16v5H4zM4 13h16v7H4zM12 6.5v0M12 15v3m-1.5-1.5h3"/>
+      </svg>
+      @if (!recolhido()) {
+        <span>Estoque em massa</span>
+      }
+    </a>
+
     <a routerLink="/dashboard" routerLinkActive="active" class="nav-item" [title]="recolhido() ? 'Meus Produtos' : ''">
       <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
