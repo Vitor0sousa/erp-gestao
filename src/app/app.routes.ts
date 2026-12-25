@@ -24,6 +24,7 @@ export const routes: Routes = [
         path: 'estoque-em-massa',
         loadComponent: () => import('./pages/estoque-em-massa/estoque-em-massa').then(m => m.EstoqueEmMassaComponent),
       },
+      { path: 'inventario', loadComponent: () => import('./pages/inventario/inventario').then(m => m.InventarioComponent) },
       { path: 'anuncios',  component: AnunciosComponent  },
       {
         path: 'vinculos',
