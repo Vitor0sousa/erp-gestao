@@ -14,6 +14,7 @@ interface Produto { id: string; sku_interno: string; nome_produto: string; estoq
  <article class="import-panel">
  <h2>Importar inventário Excel</h2><p>Use a aba Contados. Produtos ignorados, pendentes e incompletos não serão alterados.</p>
  <input type="file" accept=".xlsx" aria-label="Planilha de inventário" [disabled]="loading() || importando()" (change)="importar($any($event.target))">
+ @if(importando() && !importItens().length){<p role="status">Lendo e validando planilha...</p>}
  @if(importErro()){<p role="alert">{{importErro()}}</p>}
  @if(importItens().length){
  <p>{{prontos()}} prontos para atualização · {{processados()}} processados de {{totalEnvio()}} nesta execução</p>
@@ -21,8 +22,11 @@ interface Produto { id: string; sku_interno: string; nome_produto: string; estoq
  <div class="table"><table><thead><tr><th>SKU</th><th>ERP na contagem</th><th>ERP consultado</th><th>Físico</th><th>Status</th></tr></thead><tbody>
  @for(i of importItens();track i.id){<tr><td>{{i.sku}}</td><td>{{i.anterior}}</td><td>{{i.atual}}</td><td>{{i.proximo}}</td><td>{{i.status}}</td></tr>}
  </tbody></table></div>
- <button [disabled]="importando() || loading() || !prontos()" (click)="aplicarImportacao()">Aplicar {{prontos()}} ajustes no estoque real</button>
+ <button [disabled]="importando() || loading() || !prontos()" (click)="mostrarConfirmacao.set(true)">Aplicar {{prontos()}} ajustes no estoque real</button>
  @if(importando()){<button class="skip" (click)="parar.set(true)">Parar após item atual</button>}
+ @if(mostrarConfirmacao()){
+ <div class="modal-backdrop"><section class="modal" role="dialog" aria-modal="true" aria-label="Confirmar atualização de estoque"><h2>Confirmar atualização real</h2><p>{{prontos()}} produtos serão alterados. Confira os valores antes de enviar.</p><div class="table"><table><thead><tr><th>SKU</th><th>Antes</th><th>Depois</th></tr></thead><tbody>@for(i of importItens();track i.id){@if(i.status==='Pronto'){<tr><td>{{i.sku}}</td><td>{{i.anterior}}</td><td>{{i.proximo}}</td></tr>}}</tbody></table></div><p>Os triggers podem sincronizar os anúncios do Mercado Livre.</p><div class="toolbar"><button class="skip" (click)="mostrarConfirmacao.set(false)">Cancelar</button><button (click)="mostrarConfirmacao.set(false); aplicarImportacao()">Confirmar e enviar {{prontos()}} ajustes</button></div></section></div>
+ }
  <small>Uma atualização por vez, intervalo de 1 segundo e pausa de 5 segundos a cada 5 produtos. Conflitos e falhas não são reenviados automaticamente.</small>
  }
  </article>
@@ -54,12 +58,13 @@ interface Produto { id: string; sku_interno: string; nome_produto: string; estoq
  </section>`,
  styles: [`
  .deck{max-width:540px;margin:24px auto}.product{text-align:center;padding:24px;animation:slide .23s ease-out}.product img,.placeholder{width:150px;height:150px;object-fit:contain;margin:18px auto;border-radius:12px;background:#f8fafc}.placeholder{display:grid;place-items:center}.position{font-size:13px;color:#64748b}.product h2{color:#0f172a;margin:8px 0}.stock{margin:20px 0;background:#f1f5f9;padding:12px;border-radius:10px}.stock b{display:block;font-size:24px;color:#0f172a}.stepper{display:flex;justify-content:center;gap:8px;margin:12px 0 20px}.stepper input{width:100px;text-align:center;font-size:22px}.primary,.product .skip{display:block;width:100%;margin:10px 0}.skip{background:#fff;color:#334155;border:1px solid #cbd5e1}.navigation{display:flex;justify-content:space-between;margin-top:16px}@keyframes slide{from{opacity:.4;transform:translateX(24px)}to{opacity:1;transform:translateX(0)}}@media(prefers-reduced-motion:reduce){.product{animation:none}}
+ .modal-backdrop{position:fixed;inset:0;background:#0f172a99;display:grid;place-items:center;z-index:9999;padding:16px}.modal{background:white;border-radius:16px;padding:24px;width:min(680px,95vw);max-height:90vh;overflow:auto;box-sizing:border-box}.modal .table{max-height:45vh;overflow:auto}
  :host{display:block;color:#1e293b}.page{padding:24px;max-width:1400px;margin:auto}header,.toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}h1{margin:6px 0;font-size:28px}p{color:#64748b}small{display:block;color:#64748b;font-size:12px}aside{padding:14px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;margin:16px 0;color:#1e40af}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px}article{background:white;border:1px solid #e2e8f0;border-radius:12px;padding:16px;color:#64748b}strong{display:block;font-size:28px;color:#0f172a;margin-top:8px}progress{width:100%;height:10px;margin:16px 0;accent-color:#2563eb}.toolbar{margin:12px 0}input,select,button{font:inherit;border:1px solid #cbd5e1;border-radius:8px;padding:10px;background:white;color:#1e293b}button{background:#2563eb;color:white;border:0;cursor:pointer}button:disabled{opacity:.5;cursor:default}.table{overflow:auto;background:white;border:1px solid #e2e8f0;border-radius:12px}table{width:100%;border-collapse:collapse;text-align:left}th,td{padding:14px;border-bottom:1px solid #e2e8f0;white-space:nowrap}th{background:#f8fafc;font-size:13px}td input{width:95px}.diff{color:#b45309;font-weight:bold}
  `]
 })
 export class InventarioComponent implements OnInit {
  private supabase=inject(AUTH_CLIENT);
- importItens=signal<ImportItem[]>([]); importErro=signal(''); importando=signal(false); parar=signal(false); processados=signal(0); totalEnvio=signal(0);
+ mostrarConfirmacao=signal(false); importItens=signal<ImportItem[]>([]); importErro=signal(''); importando=signal(false); parar=signal(false); processados=signal(0); totalEnvio=signal(0);
  prontos=computed(()=>this.importItens().filter(i=>i.status==='Pronto').length);
  async importar(input:HTMLInputElement){
  const file=input.files?.[0];if(!file||this.importando()||this.loading())return;
@@ -70,7 +75,7 @@ export class InventarioComponent implements OnInit {
  for(const row of rows){
  if(!['Divergente','Conferido'].includes(row['status_contagem']))continue;
  const id=row['produto_id'].trim(),sku=row['sku_interno'].trim(),a=row['estoque_erp_na_contagem'].trim(),b=row['estoque_fisico_contado'].trim();
- if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)||!sku||!/^\d+$/.test(a)||!/^\d+$/.test(b)||!Number.isSafeInteger(Number(a))||!Number.isSafeInteger(Number(b))||Number(b)>2147483647||Number(a)>2147483647)throw Error('Linha inválida: '+sku);
+ if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)||!sku||!/^-?\d+$/.test(a)||!/^\d+$/.test(b)||!Number.isSafeInteger(Number(a))||!Number.isSafeInteger(Number(b))||Number(b)>2147483647||Number(a)>2147483647||Number(a)<-2147483648)throw Error('Linha inválida: '+sku);
  if(seen.has(id)||skus.has(sku))throw Error('Produto duplicado: '+sku);seen.add(id);skus.add(sku);
  const p=this.produtos().find(p=>p.id===id&&p.sku_interno===sku);
  if(!p)throw Error('Produto não encontrado ou SKU divergente: '+sku);
@@ -83,7 +88,7 @@ export class InventarioComponent implements OnInit {
  }
  async aplicarImportacao(){
  if(this.importando()||this.loading()||!this.prontos())return;
- if(!window.confirm('Atualizar '+this.prontos()+' produtos no estoque real? Os triggers existentes podem sincronizar os anúncios.'))return;
+
  this.importando.set(true);this.parar.set(false);this.processados.set(0);this.importErro.set('');
  const items=this.importItens().filter(i=>i.status==='Pronto');this.totalEnvio.set(items.length);
  try{for(let n=0;n<items.length;n++){
