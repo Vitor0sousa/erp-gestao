@@ -1,14 +1,31 @@
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { lerContados } from './importar-xlsx';
 import { AUTH_CLIENT } from '../../auth/auth.guard';
 
+interface ImportItem { id:string; sku:string; anterior:number; proximo:number; atual:number; status:string; }
 interface Produto { id: string; sku_interno: string; nome_produto: string; estoque_fisico: number; foto_url: string | null; }
 @Component({
  selector: 'app-inventario',
  standalone: true,
  template: `
  <section class="page">
- <header><div><small>GESTÃO DE ESTOQUE</small><h1>Inventário físico</h1><p>Confira as quantidades físicas dos produtos simples.</p></div><button (click)="carregar()" [disabled]="loading()">Novo inventário</button></header>
- <aside>Modo preview: consulta o estoque real, mas nenhuma contagem altera o banco ou o Mercado Livre. Os dados digitados são temporários.</aside>
+ <header><div><small>GESTÃO DE ESTOQUE</small><h1>Inventário físico</h1><p>Confira as quantidades físicas dos produtos simples.</p></div><button (click)="carregar()" [disabled]="loading() || importando()">Novo inventário</button></header>
+ <aside>A contagem manual é temporária. A importação do Excel permite atualizar o estoque real após revisão e confirmação.</aside>
+ <article class="import-panel">
+ <h2>Importar inventário Excel</h2><p>Use a aba Contados. Produtos ignorados, pendentes e incompletos não serão alterados.</p>
+ <input type="file" accept=".xlsx" aria-label="Planilha de inventário" [disabled]="loading() || importando()" (change)="importar($any($event.target))">
+ @if(importErro()){<p role="alert">{{importErro()}}</p>}
+ @if(importItens().length){
+ <p>{{prontos()}} prontos para atualização · {{processados()}} processados de {{totalEnvio()}} nesta execução</p>
+ <progress [value]="processados()" [max]="totalEnvio() || 1"></progress>
+ <div class="table"><table><thead><tr><th>SKU</th><th>ERP na contagem</th><th>ERP consultado</th><th>Físico</th><th>Status</th></tr></thead><tbody>
+ @for(i of importItens();track i.id){<tr><td>{{i.sku}}</td><td>{{i.anterior}}</td><td>{{i.atual}}</td><td>{{i.proximo}}</td><td>{{i.status}}</td></tr>}
+ </tbody></table></div>
+ <button [disabled]="importando() || loading() || !prontos()" (click)="aplicarImportacao()">Aplicar {{prontos()}} ajustes no estoque real</button>
+ @if(importando()){<button class="skip" (click)="parar.set(true)">Parar após item atual</button>}
+ <small>Uma atualização por vez, intervalo de 1 segundo e pausa de 5 segundos a cada 5 produtos. Conflitos e falhas não são reenviados automaticamente.</small>
+ }
+ </article>
  @if (erro()) { <p role="alert">{{erro()}}</p> }
  <div class="cards"><article>Total<strong>{{produtos().length}}</strong></article><article>Contados<strong>{{contados()}}</strong></article><article>Ignorados<strong>{{ignoradosCount()}}</strong></article><article>Pendentes<strong>{{produtos().length-contados()-ignoradosCount()}}</strong></article><article>Divergências<strong>{{divergencias()}}</strong></article></div>
  <progress [value]="contados()+ignoradosCount()" [max]="produtos().length || 1"></progress>
@@ -42,6 +59,43 @@ interface Produto { id: string; sku_interno: string; nome_produto: string; estoq
 })
 export class InventarioComponent implements OnInit {
  private supabase=inject(AUTH_CLIENT);
+ importItens=signal<ImportItem[]>([]); importErro=signal(''); importando=signal(false); parar=signal(false); processados=signal(0); totalEnvio=signal(0);
+ prontos=computed(()=>this.importItens().filter(i=>i.status==='Pronto').length);
+ async importar(input:HTMLInputElement){
+ const file=input.files?.[0];if(!file||this.importando()||this.loading())return;
+ this.importando.set(true);this.importErro.set('');this.importItens.set([]);this.processados.set(0);this.totalEnvio.set(0);
+ try{
+ const rows=await lerContados(file);if(rows.length>1000)throw Error('Limite de 1000 linhas por importação.');
+ const seen=new Set<string>(),skus=new Set<string>();const items:ImportItem[]=[];
+ for(const row of rows){
+ if(!['Divergente','Conferido'].includes(row['status_contagem']))continue;
+ const id=row['produto_id'].trim(),sku=row['sku_interno'].trim(),a=row['estoque_erp_na_contagem'].trim(),b=row['estoque_fisico_contado'].trim();
+ if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)||!sku||!/^\d+$/.test(a)||!/^\d+$/.test(b)||!Number.isSafeInteger(Number(a))||!Number.isSafeInteger(Number(b))||Number(b)>2147483647||Number(a)>2147483647)throw Error('Linha inválida: '+sku);
+ if(seen.has(id)||skus.has(sku))throw Error('Produto duplicado: '+sku);seen.add(id);skus.add(sku);
+ const p=this.produtos().find(p=>p.id===id&&p.sku_interno===sku);
+ if(!p)throw Error('Produto não encontrado ou SKU divergente: '+sku);
+ const anterior=Number(a),proximo=Number(b),atual=p.estoque_fisico;
+ if((row['status_contagem']==='Conferido')!==(anterior===proximo))throw Error('Status inconsistente: '+sku);
+ items.push({id,sku,anterior,proximo,atual,status:atual===proximo?'Sem ajuste':atual!==anterior?'Conflito — conferir':anterior===proximo?'Sem ajuste':'Pronto'});
+ }
+ this.importItens.set(items);if(!items.length)throw Error('Nenhum produto contado válido.');
+ }catch(e){this.importErro.set(e instanceof Error?e.message:'Erro ao ler Excel.');}finally{this.importando.set(false);input.value='';}
+ }
+ async aplicarImportacao(){
+ if(this.importando()||this.loading()||!this.prontos())return;
+ if(!window.confirm('Atualizar '+this.prontos()+' produtos no estoque real? Os triggers existentes podem sincronizar os anúncios.'))return;
+ this.importando.set(true);this.parar.set(false);this.processados.set(0);this.importErro.set('');
+ const items=this.importItens().filter(i=>i.status==='Pronto');this.totalEnvio.set(items.length);
+ try{for(let n=0;n<items.length;n++){
+ if(this.parar())break;const i=items[n];let status='Falha — conferir no ERP';
+ try{const {data,error}=await this.supabase.from('produtos_internos').update({estoque_fisico:i.proximo}).eq('id',i.id).eq('sku_interno',i.sku).eq('tipo','SIMPLES').eq('estoque_fisico',i.anterior).select('id,estoque_fisico').maybeSingle();
+ if(error)throw error;status=data?.estoque_fisico===i.proximo?'Atualizado':'Conflito — conferir';
+ }catch{this.parar.set(true);this.importErro.set('Envio interrompido por falha. Confira o estoque antes de continuar.');}
+ this.importItens.update(v=>v.map(x=>x.id===i.id?{...x,status}:x));this.processados.update(v=>v+1);
+ if(!this.parar()&&n+1<items.length)await new Promise<void>(resolve=>setTimeout(resolve,(n+1)%5===0?5000:1000));
+ }}finally{this.importando.set(false);}
+ }
+ 
  produtos=signal<Produto[]>([]); contagens=signal<Record<string,number>>({}); busca=signal(''); filtro=signal('todos'); revisao=signal(false); loading=signal(false); erro=signal('');
  contados=computed(()=>this.produtos().filter(p=>this.contagens()[p.id]!==undefined).length);
  divergencias=computed(()=>this.produtos().filter(p=>this.status(p)==='Divergente').length);
@@ -60,7 +114,7 @@ export class InventarioComponent implements OnInit {
  touchEnd(e:TouchEvent){const x=e.changedTouches[0].clientX-this.touchX,y=e.changedTouches[0].clientY-this.touchY;if(Math.abs(x)>65&&Math.abs(x)>Math.abs(y)*1.5)this.mover(x<0?1:-1);}
  ngOnInit(){void this.carregar();}
  async carregar(){
- if(this.loading())return;
+ if(this.loading()||this.importando())return;
  if((this.contados() || this.ignoradosCount()) && !window.confirm('Descartar a contagem atual e iniciar outra?'))return;
  this.loading.set(true);this.erro.set('');
  try {const lista:Produto[]=[];for(let i=0;;i+=500){const {data,error}=await this.supabase.from('produtos_internos').select('id,sku_interno,nome_produto,estoque_fisico,foto_url').eq('tipo','SIMPLES').order('nome_produto').order('id').range(i,i+499).returns<Produto[]>();if(error)throw error;lista.push(...(data??[]));if(!data||data.length<500)break;}this.produtos.set(lista);this.contagens.set({});this.ignorados.set({});this.busca.set('');this.indice.set(0);this.rascunho.set('');this.revisao.set(false);}
