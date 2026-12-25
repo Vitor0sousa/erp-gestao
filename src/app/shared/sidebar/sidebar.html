@@ -48,6 +48,8 @@
       }
     </a>
 
+    <a routerLink="/inventario" routerLinkActive="active" class="nav-item" aria-label="Inventário" title="Inventário"><svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 4h8v3H8zM8 5H5v16h14V5h-3M8 12l2 2 5-5M8 18h8"/></svg>@if (!recolhido()) { <span>Inventário</span> }</a>
+
     <a routerLink="/dashboard" routerLinkActive="active" class="nav-item" [title]="recolhido() ? 'Meus Produtos' : ''">
       <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
