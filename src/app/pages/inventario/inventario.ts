@@ -27,6 +27,19 @@ interface Produto { id: string; sku_interno: string; nome_produto: string; estoq
  @if(mostrarConfirmacao()){
  <div class="modal-backdrop"><section class="modal" role="dialog" aria-modal="true" aria-label="Confirmar atualização de estoque"><h2>Confirmar atualização real</h2><p>{{prontos()}} produtos serão alterados. Confira os valores antes de enviar.</p><div class="table"><table><thead><tr><th>SKU</th><th>Antes</th><th>Depois</th></tr></thead><tbody>@for(i of importItens();track i.id){@if(i.status==='Pronto'){<tr><td>{{i.sku}}</td><td>{{i.anterior}}</td><td>{{i.proximo}}</td></tr>}}</tbody></table></div><p>Os triggers podem sincronizar os anúncios do Mercado Livre.</p><div class="toolbar"><button class="skip" (click)="mostrarConfirmacao.set(false)">Cancelar</button><button (click)="mostrarConfirmacao.set(false); aplicarImportacao()">Confirmar e enviar {{prontos()}} ajustes</button></div></section></div>
  }
+ @if(acompanhar()){
+ <div class="modal-backdrop"><section class="modal" role="dialog" aria-modal="true" aria-label="Acompanhar atualização">
+ <h2>{{importando()?'Atualizando estoque':(processados()===totalEnvio()&&!problemas()?'Atualização concluída':'Envio encerrado — confira o resultado')}}</h2>
+ <div class="live-summary" aria-live="polite"><strong>{{percentual()}}%</strong><span>{{processados()}} de {{totalEnvio()}} processados</span></div>
+ <progress [value]="processados()" [max]="totalEnvio() || 1"></progress>
+ <p role="status">@if(importando()){<span class="spinner"></span>} {{fase()}} @if(pausa()){ · {{pausa()}}s}</p>
+ @if(skuAtual()){<p>Produto atual: <b>{{skuAtual()}}</b></p>}
+ <div class="cards"><article>Atualizados<strong>{{atualizados()}}</strong></article><article>Problemas<strong>{{problemas()}}</strong></article><article>Restantes<strong>{{totalEnvio()-processados()}}</strong></article></div>
+ <div class="table live-table"><table><thead><tr><th>SKU</th><th>Antes → Depois</th><th>Status</th></tr></thead><tbody>@for(i of resultados();track i.id){<tr><td>{{i.sku}}</td><td>{{i.anterior}} → {{i.proximo}}</td><td [class.ok]="i.status==='Atualizado'" [class.diff]="i.status.startsWith('Falha')||i.status.startsWith('Conflito')">{{importando()&&skuAtual()===i.sku&&i.status==='Pronto'?'Enviando...':i.status==='Pronto'?'Aguardando':i.status}}</td></tr>}</tbody></table></div>
+ <p><small>Confirmação do estoque no Supabase; não confirma a conclusão da sincronização no Mercado Livre. Não feche nem recarregue a página durante o envio.</small></p>
+ @if(importando()){<button class="skip" [disabled]="parar()" (click)="parar.set(true)">{{parar()?'Interrompendo...':'Parar após item atual'}}</button>} @else {<button (click)="acompanhar.set(false)">Fechar resultado</button>}
+ </section></div>
+ }
  <small>Uma atualização por vez, intervalo de 1 segundo e pausa de 5 segundos a cada 5 produtos. Conflitos e falhas não são reenviados automaticamente.</small>
  }
  </article>
@@ -59,12 +72,13 @@ interface Produto { id: string; sku_interno: string; nome_produto: string; estoq
  styles: [`
  .deck{max-width:540px;margin:24px auto}.product{text-align:center;padding:24px;animation:slide .23s ease-out}.product img,.placeholder{width:150px;height:150px;object-fit:contain;margin:18px auto;border-radius:12px;background:#f8fafc}.placeholder{display:grid;place-items:center}.position{font-size:13px;color:#64748b}.product h2{color:#0f172a;margin:8px 0}.stock{margin:20px 0;background:#f1f5f9;padding:12px;border-radius:10px}.stock b{display:block;font-size:24px;color:#0f172a}.stepper{display:flex;justify-content:center;gap:8px;margin:12px 0 20px}.stepper input{width:100px;text-align:center;font-size:22px}.primary,.product .skip{display:block;width:100%;margin:10px 0}.skip{background:#fff;color:#334155;border:1px solid #cbd5e1}.navigation{display:flex;justify-content:space-between;margin-top:16px}@keyframes slide{from{opacity:.4;transform:translateX(24px)}to{opacity:1;transform:translateX(0)}}@media(prefers-reduced-motion:reduce){.product{animation:none}}
  .modal-backdrop{position:fixed;inset:0;background:#0f172a99;display:grid;place-items:center;z-index:9999;padding:16px}.modal{background:white;border-radius:16px;padding:24px;width:min(680px,95vw);max-height:90vh;overflow:auto;box-sizing:border-box}.modal .table{max-height:45vh;overflow:auto}
+ .live-summary{display:flex;justify-content:space-between;align-items:center}.live-summary strong{font-size:32px;color:#2563eb}.live-table{margin-top:16px}.ok{color:#15803d;font-weight:600}.spinner{display:inline-block;width:14px;height:14px;border:2px solid #bfdbfe;border-top-color:#2563eb;border-radius:50%;animation:spin .8s linear infinite;vertical-align:middle}@keyframes spin{to{transform:rotate(360deg)}}
  :host{display:block;color:#1e293b}.page{padding:24px;max-width:1400px;margin:auto}header,.toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}h1{margin:6px 0;font-size:28px}p{color:#64748b}small{display:block;color:#64748b;font-size:12px}aside{padding:14px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;margin:16px 0;color:#1e40af}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px}article{background:white;border:1px solid #e2e8f0;border-radius:12px;padding:16px;color:#64748b}strong{display:block;font-size:28px;color:#0f172a;margin-top:8px}progress{width:100%;height:10px;margin:16px 0;accent-color:#2563eb}.toolbar{margin:12px 0}input,select,button{font:inherit;border:1px solid #cbd5e1;border-radius:8px;padding:10px;background:white;color:#1e293b}button{background:#2563eb;color:white;border:0;cursor:pointer}button:disabled{opacity:.5;cursor:default}.table{overflow:auto;background:white;border:1px solid #e2e8f0;border-radius:12px}table{width:100%;border-collapse:collapse;text-align:left}th,td{padding:14px;border-bottom:1px solid #e2e8f0;white-space:nowrap}th{background:#f8fafc;font-size:13px}td input{width:95px}.diff{color:#b45309;font-weight:bold}
  `]
 })
 export class InventarioComponent implements OnInit {
  private supabase=inject(AUTH_CLIENT);
- mostrarConfirmacao=signal(false); importItens=signal<ImportItem[]>([]); importErro=signal(''); importando=signal(false); parar=signal(false); processados=signal(0); totalEnvio=signal(0);
+ mostrarConfirmacao=signal(false); acompanhar=signal(false); fase=signal(''); skuAtual=signal(''); pausa=signal(0); envioIds=signal<string[]>([]); resultados=computed(()=>this.importItens().filter(i=>this.envioIds().includes(i.id))); percentual=computed(()=>Math.round(100*this.processados()/Math.max(1,this.totalEnvio()))); atualizados=computed(()=>this.resultados().filter(i=>i.status==='Atualizado').length); problemas=computed(()=>this.resultados().filter(i=>i.status.startsWith('Conflito')||i.status.startsWith('Falha')).length); importItens=signal<ImportItem[]>([]); importErro=signal(''); importando=signal(false); parar=signal(false); processados=signal(0); totalEnvio=signal(0);
  prontos=computed(()=>this.importItens().filter(i=>i.status==='Pronto').length);
  async importar(input:HTMLInputElement){
  const file=input.files?.[0];if(!file||this.importando()||this.loading())return;
@@ -90,15 +104,15 @@ export class InventarioComponent implements OnInit {
  if(this.importando()||this.loading()||!this.prontos())return;
 
  this.importando.set(true);this.parar.set(false);this.processados.set(0);this.importErro.set('');
- const items=this.importItens().filter(i=>i.status==='Pronto');this.totalEnvio.set(items.length);
+ const items=this.importItens().filter(i=>i.status==='Pronto');this.totalEnvio.set(items.length);this.envioIds.set(items.map(i=>i.id));this.acompanhar.set(true);this.fase.set('Preparando envio');
  try{for(let n=0;n<items.length;n++){
- if(this.parar())break;const i=items[n];let status='Falha — conferir no ERP';
+ if(this.parar())break;const i=items[n];this.skuAtual.set(i.sku);this.fase.set('Enviando atualização ao Supabase');let status='Falha — conferir no ERP';
  try{const {data,error}=await this.supabase.from('produtos_internos').update({estoque_fisico:i.proximo}).eq('id',i.id).eq('sku_interno',i.sku).eq('tipo','SIMPLES').eq('estoque_fisico',i.anterior).select('id,estoque_fisico').maybeSingle();
  if(error)throw error;status=data?.estoque_fisico===i.proximo?'Atualizado':'Conflito — conferir';
  }catch{this.parar.set(true);this.importErro.set('Envio interrompido por falha. Confira o estoque antes de continuar.');}
- this.importItens.update(v=>v.map(x=>x.id===i.id?{...x,status}:x));this.processados.update(v=>v+1);
- if(!this.parar()&&n+1<items.length)await new Promise<void>(resolve=>setTimeout(resolve,(n+1)%5===0?5000:1000));
- }}finally{this.importando.set(false);}
+ this.importItens.update(v=>v.map(x=>x.id===i.id?{...x,status}:x));this.processados.update(v=>v+1);if(status==='Atualizado')this.produtos.update(v=>v.map(p=>p.id===i.id?{...p,estoque_fisico:i.proximo}:p));this.skuAtual.set('');
+ if(!this.parar()&&n+1<items.length){this.fase.set((n+1)%5===0?'Pausa entre grupos':'Intervalo entre produtos');for(let s=(n+1)%5===0?5:1;s>0&&!this.parar();s--){this.pausa.set(s);await new Promise<void>(resolve=>setTimeout(resolve,1000));}this.pausa.set(0);}
+ }}finally{this.importando.set(false);this.skuAtual.set('');this.pausa.set(0);this.fase.set(this.parar()?'Envio interrompido. Confira os itens restantes.':'Processamento encerrado.');}
  }
  
  produtos=signal<Produto[]>([]); contagens=signal<Record<string,number>>({}); busca=signal(''); filtro=signal('todos'); revisao=signal(false); loading=signal(false); erro=signal('');
