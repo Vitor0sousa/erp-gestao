@@ -14,6 +14,7 @@ interface ProdutoInterno {
   estoque_calculado?: number;
   foto_url?: string;
   custo_unitario?: number;
+  codigo_barras?: string | null;
   custo_calculado?: number; // só populado pra KIT
 }
 
@@ -58,6 +59,7 @@ export class DashboardComponent implements OnInit {
   formTipo = signal<'SIMPLES' | 'KIT'>('SIMPLES');
   formEstoque = signal<number>(0);
   formCusto = signal<number>(0);
+  formCodigoBarras = signal('');
 
   // ── Foto / Cloudinary ──────────────────────────────────────────────────────
   formFotoUrl = signal<string>('');
@@ -189,6 +191,7 @@ export class DashboardComponent implements OnInit {
     this.formTipo.set('SIMPLES');
     this.formEstoque.set(0);
     this.formCusto.set(0);
+    this.formCodigoBarras.set('');
     this.resetarFoto();
     this.resetarBuscaComposicao();
     this.composicaoAtual.set([]);
@@ -203,6 +206,7 @@ export class DashboardComponent implements OnInit {
     this.formTipo.set(produto.tipo || 'SIMPLES');
     this.formEstoque.set(produto.estoque_fisico || 0);
     this.formCusto.set(produto.custo_unitario || 0);
+    this.formCodigoBarras.set(produto.codigo_barras || '');
 
     // Carrega foto existente
     this.formFotoUrl.set(produto.foto_url || '');
@@ -396,6 +400,7 @@ export class DashboardComponent implements OnInit {
       tipo: this.formTipo(),
       estoque_fisico: estoqueCalculadoParaSalvar,
       custo_unitario: custoParaSalvar,
+      codigo_barras: this.formCodigoBarras().trim() || null,
       foto_url: this.formFotoUrl() || null
     };
 
