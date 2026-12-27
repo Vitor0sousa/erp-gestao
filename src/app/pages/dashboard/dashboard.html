@@ -78,6 +78,15 @@
                         </svg>
                       </span>
                     }
+                    @if (produto.tipo === 'SIMPLES' && !produto.codigo_barras?.trim()) {
+                      <span class="aviso-sem-custo" tabindex="0" role="img"
+                        title="Produto sem código de barras cadastrado" aria-label="Produto sem código de barras cadastrado">
+                        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"
+                            d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/>
+                        </svg>
+                      </span>
+                    }
                   </span>
                 </td>
                 <td>
@@ -201,6 +210,10 @@
                 <div class="form-group">
                   <label>Custo Unitário (R$)</label>
                   <input type="number" step="0.01" min="0" [(ngModel)]="formCusto" class="input-custo" placeholder="0,00">
+                </div>
+                <div class="form-group span-2">
+                  <label for="codigoBarras">Código de barras</label>
+                  <input id="codigoBarras" type="text" inputmode="numeric" [(ngModel)]="formCodigoBarras" placeholder="Ex: 7891234567890">
                 </div>
               } @else {
                 <div class="form-group span-2">
